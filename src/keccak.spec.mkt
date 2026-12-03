@@ -1,0 +1,7 @@
+/// Apply the final rounds of Keccak-f[1600] to 25 lanes in x + 5*y order.
+pub fn p1600(state: &mut [u64; 25], rounds: usize) -> bool
+    ensures result == (rounds <= 24)
+    ensures (!result || rounds == 0) ==> state == old(state);
+
+/// Apply all 24 rounds.
+pub fn f1600(state: &mut [u64; 25]);

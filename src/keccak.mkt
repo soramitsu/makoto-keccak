@@ -1,0 +1,132 @@
+// Keccak-p[1600] round constants and rotation offsets in x + 5*y order.
+const RC: [u64; 24] = [
+    0x0000000000000001,
+    0x0000000000008082,
+    0x800000000000808a,
+    0x8000000080008000,
+    0x000000000000808b,
+    0x0000000080000001,
+    0x8000000080008081,
+    0x8000000000008009,
+    0x000000000000008a,
+    0x0000000000000088,
+    0x0000000080008009,
+    0x000000008000000a,
+    0x000000008000808b,
+    0x800000000000008b,
+    0x8000000000008089,
+    0x8000000000008003,
+    0x8000000000008002,
+    0x8000000000000080,
+    0x000000000000800a,
+    0x800000008000000a,
+    0x8000000080008081,
+    0x8000000000008080,
+    0x0000000080000001,
+    0x8000000080008008,
+];
+const ROTATION: [u32; 25] = [
+    0,
+    1,
+    62,
+    28,
+    27,
+    36,
+    44,
+    6,
+    55,
+    20,
+    3,
+    10,
+    43,
+    25,
+    39,
+    41,
+    45,
+    15,
+    21,
+    8,
+    18,
+    2,
+    61,
+    56,
+    14,
+];
+
+fn rotate(word: u64, n: u32) -> u64
+    requires n < 64
+{
+    if n == 0 { word } else { (word <<% n) | (word >> (64 - n)) }
+}
+
+fn round(state: &mut [u64; 25], rc: u64) {
+    let mut parity = [0u64; 5];
+    let mut x: usize = 0;
+    while x < 5
+        invariant x <= 5
+        decreases 5 - x
+    {
+        parity[x] = state[x] ^ state[x + 5] ^ state[x + 10] ^ state[x + 15] ^ state[x + 20];
+        x += 1;
+    }
+    // Theta adds the two neighboring parities before rho and pi move each lane.
+    let rotation = ROTATION;
+    let mut moved = [0u64; 25];
+    let mut i: usize = 0;
+    while i < 25
+        invariant i <= 25
+        decreases 25 - i
+    {
+        let column = i % 5;
+        let row = i / 5;
+        let delta = parity[(column + 4) % 5] ^ rotate(parity[(column + 1) % 5], 1);
+        let dest = row + 5 * ((2 * column + 3 * row) % 5);
+        moved[dest] = rotate(state[i] ^ delta, rotation[i]);
+        i += 1;
+    }
+    // Chi reads the same pre-chi row for every output lane.
+    i = 0;
+    while i < 25
+        invariant i <= 25
+        decreases 25 - i
+    {
+        let row = (i / 5) * 5;
+        state[i] = moved[i] ^ ((!moved[row + (i + 1) % 5]) & moved[row + (i + 2) % 5]);
+        i += 1;
+    }
+    state[0] ^= rc;
+}
+
+pub fn p1600(state: &mut [u64; 25], rounds: usize) -> bool {
+    if rounds > 24 {
+        return false;
+    }
+    let constants = RC;
+    let mut i = 24 - rounds;
+    while i < 24
+        invariant i <= 24
+        decreases 24 - i
+    {
+        round(&mut state, constants[i]);
+        i += 1;
+    }
+    true
+}
+
+pub fn f1600(state: &mut [u64; 25]) {
+    let ok = p1600(&mut state, 24);
+    assert ok;
+}
+
+#[test]
+fn zero_state_and_round_selection() {
+    let mut a = [0u64; 25];
+    let mut b = a;
+    let unchanged = p1600(&mut a, 0);
+    let refused = p1600(&mut a, 25);
+    assert unchanged && !refused && a == b;
+    f1600(&mut a);
+    assert a[0] == 0xf1258f7940e1dde7 && a[24] == 0xeaf1ff7b5ceca249;
+    let one = p1600(&mut b, 1);
+    assert one && b[0] == 0x8000000080008008 && b[1] == 0;
+}
